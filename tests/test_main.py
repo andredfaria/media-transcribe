@@ -110,3 +110,67 @@ def test_extract_audio_raises_500_when_ffmpeg_fails():
 
     assert exc_info.value.status_code == 500
     assert "invalid codec error" in exc_info.value.detail
+
+
+def _make_segment(text, end):
+    seg = MagicMock()
+    seg.text = text
+    seg.end = end
+    return seg
+
+
+def test_transcribe_audio_returns_text_and_duration(client, mock_model, api_key):
+    mock_model.transcribe.return_value = (
+        iter([_make_segment("Olá mundo", 2.5)]),
+        MagicMock(),
+    )
+    response = client.post(
+        "/transcribe",
+        files={"audio": ("test.mp3", b"fake audio data", "audio/mpeg")},
+        headers={"X-API-Key": api_key},
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["text"] == "Olá mundo"
+    assert data["duration"] == 2.5
+
+
+def test_transcribe_video_extracts_audio_first(client, mock_model, api_key):
+    mock_model.transcribe.return_value = (
+        iter([_make_segment("Vídeo transcrito", 5.0)]),
+        MagicMock(),
+    )
+    with patch("main.subprocess.run", return_value=MagicMock(returncode=0)):
+        response = client.post(
+            "/transcribe",
+            files={"audio": ("test.mp4", b"fake video data", "video/mp4")},
+            headers={"X-API-Key": api_key},
+        )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["text"] == "Vídeo transcrito"
+    assert data["duration"] == 5.0
+
+
+def test_transcribe_empty_result(client, mock_model, api_key):
+    mock_model.transcribe.return_value = (iter([]), MagicMock())
+    response = client.post(
+        "/transcribe",
+        files={"audio": ("test.mp3", b"fake audio data", "audio/mpeg")},
+        headers={"X-API-Key": api_key},
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["text"] == ""
+    assert data["duration"] == 0.0
+
+
+def test_transcribe_whisper_error_returns_500(client, mock_model, api_key):
+    mock_model.transcribe.side_effect = RuntimeError("model crashed")
+    response = client.post(
+        "/transcribe",
+        files={"audio": ("test.mp3", b"fake audio data", "audio/mpeg")},
+        headers={"X-API-Key": api_key},
+    )
+    assert response.status_code == 500
+    assert "model crashed" in response.json()["detail"]

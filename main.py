@@ -58,4 +58,34 @@ async def transcribe(audio: UploadFile = File(...)):
     ext = Path(audio.filename).suffix.lower()
     if ext not in ALLOWED_EXTENSIONS:
         raise HTTPException(status_code=415, detail=f"Unsupported media type: {ext}")
-    return {"text": "", "duration": 0.0}
+
+    tmp_input = None
+    tmp_audio = None
+
+    try:
+        with tempfile.NamedTemporaryFile(delete=False, suffix=ext) as tmp:
+            tmp_input = tmp.name
+            tmp.write(await audio.read())
+
+        transcribe_path = tmp_input
+        if ext in VIDEO_EXTENSIONS:
+            tmp_audio = extract_audio(tmp_input)
+            transcribe_path = tmp_audio
+
+        try:
+            segments, _ = model.transcribe(transcribe_path, language="pt")
+            segments = list(segments)
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=str(e))
+
+        text = " ".join(s.text.strip() for s in segments)
+        duration = segments[-1].end if segments else 0.0
+
+        return {"text": text, "duration": duration}
+    finally:
+        for path in [tmp_input, tmp_audio]:
+            if path and os.path.exists(path):
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
