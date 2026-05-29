@@ -17,6 +17,17 @@ model = WhisperModel(WHISPER_MODEL, device=WHISPER_DEVICE, compute_type=WHISPER_
 
 app = FastAPI()
 
+
+def require_api_key(x_api_key: str | None = Header(default=None)):
+    if not x_api_key or x_api_key != API_KEY:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+
+
 @app.get("/health")
 def health():
     return {"status": "ok", "model": WHISPER_MODEL}
+
+
+@app.post("/transcribe", dependencies=[Depends(require_api_key)])
+async def transcribe(audio: UploadFile = File(...)):
+    return {"text": "", "duration": 0.0}
