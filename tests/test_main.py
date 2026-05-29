@@ -101,10 +101,9 @@ def test_extract_audio_raises_500_when_ffmpeg_missing():
 def test_extract_audio_raises_500_when_ffmpeg_fails():
     import main
 
-    version_ok = MagicMock(returncode=0)
     convert_fail = MagicMock(returncode=1, stderr=b"invalid codec error")
 
-    with patch("main.subprocess.run", side_effect=[version_ok, convert_fail]):
+    with patch("main.subprocess.run", return_value=convert_fail):
         with pytest.raises(HTTPException) as exc_info:
             main.extract_audio("/fake/video.mp4")
 
@@ -174,3 +173,14 @@ def test_transcribe_whisper_error_returns_500(client, mock_model, api_key):
     )
     assert response.status_code == 500
     assert "model crashed" in response.json()["detail"]
+
+
+def test_transcribe_file_too_large_returns_413(client, api_key):
+    import main
+    big_content = b"x" * (main.UPLOAD_LIMIT_BYTES + 1)
+    response = client.post(
+        "/transcribe",
+        files={"audio": ("test.mp3", big_content, "audio/mpeg")},
+        headers={"X-API-Key": api_key},
+    )
+    assert response.status_code == 413

@@ -12,6 +12,7 @@ if not API_KEY:
 WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "base")
 WHISPER_DEVICE = os.environ.get("WHISPER_DEVICE", "cpu")
 WHISPER_COMPUTE_TYPE = os.environ.get("WHISPER_COMPUTE_TYPE", "int8")
+UPLOAD_LIMIT_BYTES = int(os.environ.get("UPLOAD_LIMIT_MB", "200")) * 1024 * 1024
 
 model = WhisperModel(WHISPER_MODEL, device=WHISPER_DEVICE, compute_type=WHISPER_COMPUTE_TYPE)
 
@@ -23,18 +24,19 @@ ALLOWED_EXTENSIONS = AUDIO_EXTENSIONS | VIDEO_EXTENSIONS
 
 
 def extract_audio(video_path: str) -> str:
-    try:
-        subprocess.run(["ffmpeg", "-version"], capture_output=True)
-    except FileNotFoundError:
-        raise HTTPException(status_code=500, detail="FFmpeg not available")
-
     with tempfile.NamedTemporaryFile(delete=False, suffix=".wav") as tmp:
         audio_path = tmp.name
 
-    result = subprocess.run(
-        ["ffmpeg", "-y", "-i", video_path, "-vn", "-acodec", "pcm_s16le", "-ar", "16000", audio_path],
-        capture_output=True,
-    )
+    try:
+        result = subprocess.run(
+            ["ffmpeg", "-y", "-i", video_path, "-vn", "-acodec", "pcm_s16le", "-ar", "16000", audio_path],
+            capture_output=True,
+        )
+    except FileNotFoundError:
+        if os.path.exists(audio_path):
+            os.remove(audio_path)
+        raise HTTPException(status_code=500, detail="FFmpeg not available")
+
     if result.returncode != 0:
         if os.path.exists(audio_path):
             os.remove(audio_path)
@@ -65,7 +67,10 @@ async def transcribe(audio: UploadFile = File(...)):
     try:
         with tempfile.NamedTemporaryFile(delete=False, suffix=ext) as tmp:
             tmp_input = tmp.name
-            tmp.write(await audio.read())
+            content = await audio.read(UPLOAD_LIMIT_BYTES + 1)
+            if len(content) > UPLOAD_LIMIT_BYTES:
+                raise HTTPException(status_code=413, detail=f"File too large (max {UPLOAD_LIMIT_BYTES // 1024 // 1024} MB)")
+            tmp.write(content)
 
         transcribe_path = tmp_input
         if ext in VIDEO_EXTENSIONS:
