@@ -2,8 +2,6 @@ import os
 import subprocess
 import tempfile
 from pathlib import Path
-from typing import Optional
-
 from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
 from faster_whisper import WhisperModel
 

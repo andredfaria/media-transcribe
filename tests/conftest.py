@@ -8,7 +8,7 @@ os.environ.setdefault("WHISPER_COMPUTE_TYPE", "int8")
 from unittest.mock import MagicMock, patch
 
 _mock_whisper_instance = MagicMock()
-_whisper_patch = patch("faster_whisper.WhisperModel", return_value=_mock_whisper_instance)
+_whisper_patch = patch("main.WhisperModel", return_value=_mock_whisper_instance)
 _whisper_patch.start()
 
 import pytest
@@ -19,7 +19,9 @@ import main  # noqa: E402 — must import after patch is started
 def reset_model():
     _mock_whisper_instance.reset_mock()
     _mock_whisper_instance.transcribe.side_effect = None
-    _mock_whisper_instance.transcribe.return_value = (iter([]), MagicMock())
+    _mock_whisper_instance.transcribe.return_value = ([], MagicMock())
+    yield
+    _mock_whisper_instance.reset_mock()
 
 
 @pytest.fixture
