@@ -16,3 +16,7 @@ WHISPER_COMPUTE_TYPE = os.environ.get("WHISPER_COMPUTE_TYPE", "int8")
 model = WhisperModel(WHISPER_MODEL, device=WHISPER_DEVICE, compute_type=WHISPER_COMPUTE_TYPE)
 
 app = FastAPI()
+
+@app.get("/health")
+def health():
+    return {"status": "ok", "model": WHISPER_MODEL}
