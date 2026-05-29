@@ -17,6 +17,10 @@ model = WhisperModel(WHISPER_MODEL, device=WHISPER_DEVICE, compute_type=WHISPER_
 
 app = FastAPI()
 
+AUDIO_EXTENSIONS = {".wav", ".mp3", ".ogg", ".flac", ".m4a", ".aac"}
+VIDEO_EXTENSIONS = {".mp4", ".mkv", ".webm", ".mov", ".avi"}
+ALLOWED_EXTENSIONS = AUDIO_EXTENSIONS | VIDEO_EXTENSIONS
+
 
 def require_api_key(x_api_key: str | None = Header(default=None)):
     if not x_api_key or x_api_key != API_KEY:
@@ -30,4 +34,7 @@ def health():
 
 @app.post("/transcribe", dependencies=[Depends(require_api_key)])
 async def transcribe(audio: UploadFile = File(...)):
+    ext = Path(audio.filename).suffix.lower()
+    if ext not in ALLOWED_EXTENSIONS:
+        raise HTTPException(status_code=415, detail=f"Unsupported media type: {ext}")
     return {"text": "", "duration": 0.0}
