@@ -72,3 +72,41 @@ def test_invalid_extension_returns_415(client, api_key):
     )
     assert response.status_code == 415
     assert ".txt" in response.json()["detail"]
+
+
+def test_extract_audio_returns_wav_path(tmp_path):
+    import main
+    video_path = str(tmp_path / "test.mp4")
+    (tmp_path / "test.mp4").write_bytes(b"fake video")
+
+    with patch("main.subprocess.run", return_value=MagicMock(returncode=0)):
+        audio_path = main.extract_audio(video_path)
+
+    assert audio_path.endswith(".wav")
+    assert os.path.exists(audio_path)
+    os.remove(audio_path)
+
+
+def test_extract_audio_raises_500_when_ffmpeg_missing():
+    import main
+
+    with patch("main.subprocess.run", side_effect=FileNotFoundError):
+        with pytest.raises(HTTPException) as exc_info:
+            main.extract_audio("/fake/video.mp4")
+
+    assert exc_info.value.status_code == 500
+    assert "FFmpeg not available" in exc_info.value.detail
+
+
+def test_extract_audio_raises_500_when_ffmpeg_fails():
+    import main
+
+    version_ok = MagicMock(returncode=0)
+    convert_fail = MagicMock(returncode=1, stderr=b"invalid codec error")
+
+    with patch("main.subprocess.run", side_effect=[version_ok, convert_fail]):
+        with pytest.raises(HTTPException) as exc_info:
+            main.extract_audio("/fake/video.mp4")
+
+    assert exc_info.value.status_code == 500
+    assert "invalid codec error" in exc_info.value.detail
